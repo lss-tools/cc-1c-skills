@@ -668,6 +668,45 @@ Ext/                               # Расширение конфигураци
 
 ## 6. Дочерние объекты (ChildObjects)
 
+#### Порядок групп в ChildObjects объекта
+
+Дочерние элементы идут группами по виду, порядок групп **зависит от вида объекта** — единого порядка нет
+(у документа форма стоит ДО табличных частей, у справочника — после). Загрузка принимает любой порядок,
+выгрузка ставит группы в канон, поэтому вставка не на место даёт дифф при следующей выгрузке. Порядок
+элементов внутри группы платформа не меняет.
+
+Канон — `xs:sequence` типа `<Вид>ChildObjects` из `v8.1c.ru-8.3-MDClasses.xsd` (одинаков в версиях
+формата 2.10–2.21), сверен раундтрипом через базу на 8.3.24 и 8.3.27, в том числе для заимствованных
+объектов расширения. Виды с пометкой «XSD» стендом не проверены.
+
+| Вид | Порядок групп |
+|-----|---------------|
+| `Catalog` | `Attribute TabularSection Form Template Command` |
+| `Document` | `Attribute Form TabularSection Template Command` |
+| `ExchangePlan` | `Attribute TabularSection Form Template Command` |
+| `ChartOfCharacteristicTypes` | `Attribute TabularSection Form Template Command` |
+| `ChartOfAccounts` | `Attribute TabularSection AccountingFlag ExtDimensionAccountingFlag Form Template Command` |
+| `ChartOfCalculationTypes` | `Attribute TabularSection Form Template Command` |
+| `BusinessProcess` | `Attribute TabularSection Form Template Command` |
+| `Task` | `Attribute TabularSection Form Template AddressingAttribute Command` |
+| `DataProcessor` | `Attribute TabularSection Form Template Command` |
+| `Report` | `Attribute TabularSection Form Template Command` |
+| `ExternalDataProcessor` | `Attribute TabularSection Form Template` |
+| `ExternalReport` | `Attribute TabularSection Form Template` |
+| `Enum` | `EnumValue Form Template Command` |
+| `InformationRegister` | `Resource Attribute Dimension Form Template Command` |
+| `AccumulationRegister` | `Resource Attribute Dimension Form Template Command` |
+| `AccountingRegister` | `Dimension Resource Attribute Form Template Command` |
+| `CalculationRegister` | `Resource Attribute Dimension Recalculation Form Template Command` (Recalculation — XSD) |
+| `DocumentJournal` | `Column Form Template Command` |
+| `Table` (внешнего источника) | `Field Form Command Template` |
+| `ExternalDataSource` | `Table Cube Function` (XSD) |
+| `Cube` | `DimensionTable Dimension Resource Form Command Template` (XSD) |
+| `DimensionTable` | `Field Form Command Template` (XSD) |
+| `FilterCriterion` | `Form Command` (XSD) |
+| `SettingsStorage` | `Form Template` (XSD) |
+| `TabularSection` | `Attribute` |
+
 ### 6.1. Реквизит (Attribute)
 
 ```xml
@@ -808,7 +847,7 @@ Ext/                               # Расширение конфигураци
         </CommandParameterType>
         <ParameterUseMode>Multiple</ParameterUseMode>  <!-- Multiple -->
         <ModifiesData>true</ModifiesData>
-        <Representation>Auto</Representation>    <!-- Auto | TextPicture | Text | Picture -->
+        <Representation>Auto</Representation>    <!-- Auto | Text | Picture | PictureAndText (у команды формы — TextPicture) -->
         <ToolTip>...</ToolTip>
         <Picture>
             <xr:Ref>CommonPicture.Создать</xr:Ref>

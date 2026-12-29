@@ -28,6 +28,7 @@
 	<ChildItems>
 		<UsualGroup name="ГруппаФайл" id="5">
 			<Group>Horizontal</Group>
+			<ShowTitle>false</ShowTitle>
 			<ExtendedTooltip name="ГруппаФайлРасширеннаяПодсказка" id="6"/>
 			<ChildItems>
 				<InputField name="ИмяФайла" id="7">
@@ -133,8 +134,8 @@
 					<v8:content>Загрузить</v8:content>
 				</v8:item>
 			</Title>
-			<Action>ЗагрузитьОбработка</Action>
 			<Shortcut>Ctrl+Enter</Shortcut>
+			<Action>ЗагрузитьОбработка</Action>
 		</Command>
 	</Commands>
 </Form>

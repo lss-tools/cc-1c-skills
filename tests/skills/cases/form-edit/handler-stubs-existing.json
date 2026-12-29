@@ -1,0 +1,42 @@
+{
+  "name": "Заготовки обработчиков: есть процедура — диапазон её строк; нет — дописывается в модуль без областей",
+  "setup": "fixture:move-form",
+  "params": {
+    "formPath": "Documents/ЗаказТест/Forms/ФормаДокумента/Ext/Form.xml"
+  },
+  "input": {
+    "elements": [
+      {
+        "set": "Склад",
+        "events": {
+          "OnChange": "СкладПриИзменении"
+        }
+      },
+      {
+        "set": "Товары",
+        "events": {
+          "Selection": "ТоварыВыбор"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "name": "Подбор",
+        "action": "Подбор"
+      }
+    ]
+  },
+  "expect": {
+    "fileContains": {
+      "file": "Documents/ЗаказТест/Forms/ФормаДокумента/Ext/Form/Module.bsl",
+      "text": [
+        "Процедура ТоварыВыбор(Элемент, ВыбраннаяСтрока, Поле, СтандартнаяОбработка)"
+      ]
+    },
+    "stdoutContains": [
+      "  = СкладПриИзменении — exists, lines 1-4",
+      "  + ТоварыВыбор — empty stub added, lines 14-17",
+      "  + Подбор — empty stub added, lines 19-22"
+    ]
+  }
+}

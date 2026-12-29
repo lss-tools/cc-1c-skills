@@ -514,8 +514,11 @@ DataCompositionSchema
 | `value` | нет | Значение по умолчанию |
 | `useRestriction` | нет | `true` — параметр скрыт от пользователя, `false` — доступен |
 | `expression` | нет | Выражение для автоматического вычисления (например, `&Период.ДатаНачала`) |
-| `availableAsField` | нет | `false` — параметр недоступен как поле в отчёте |
+| `availableValue` | нет | Допустимое значение параметра с представлением (может повторяться) |
 | `valueListAllowed` | нет | `true` — разрешает передавать список значений в параметр |
+| `availableAsField` | нет | `false` — параметр недоступен как поле в отчёте |
+| `inputParameters` | нет | Параметры ввода (например, `ФорматРедактирования`) |
+| `denyIncompleteValues` | нет | `true` — запретить произвольные значения, только из `availableValue` |
 | `use` | нет | Режим: `Always` (всегда), `Auto` (автоматически) |
 
 ### Типы значений параметров
@@ -548,7 +551,7 @@ DataCompositionSchema
 </parameter>
 ```
 
-Порядок элементов: `name, title, valueType, value*, useRestriction, …, valueListAllowed`.
+Порядок элементов (`xs:sequence` XSD): `name, title, valueType, value*, useRestriction, expression, availableValue*, valueListAllowed, availableAsField, functionalOptionsParameter, inputParameters, denyIncompleteValues, use`. Порядок обязателен: платформа переписывает его при выгрузке, а XDTO-чтение отчёта отвергает файл с нарушенным порядком.
 
 ---
 
@@ -845,9 +848,22 @@ dcsset:settings
 |---|---|
 | `dcscor:use` | `true`/`false` — использовать значение или нет |
 | `dcscor:parameter` | Имя параметра из раздела 8 |
-| `dcscor:value` | Значение параметра |
+| `dcscor:value` | Значение параметра. Список значений — элемент повторяется подряд по одному на значение, без обёртки (как `<value>` у параметра схемы) |
 | `dcsset:viewMode` | Режим отображения: `Normal`, `QuickAccess`, `Inaccessible` |
 | `dcsset:userSettingID` | GUID пользовательской настройки |
+
+Порядок элементов строгий: `use`, `parameter`, `value`…, `viewMode`, `userSettingID`. Элемент не на своём месте (например, `value` после `userSettingID`) платформа не читает: «Ошибка преобразования данных XDTO … Проверка свойства 'value'».
+
+```xml
+<dcscor:item xsi:type="dcsset:SettingsParameterValue">
+  <dcscor:parameter>Склады</dcscor:parameter>
+  <dcscor:value xsi:type="xs:string">Основной</dcscor:value>
+  <dcscor:value xsi:type="xs:string">Склад, розница</dcscor:value>
+  <dcsset:userSettingID>GUID</dcsset:userSettingID>
+</dcscor:item>
+```
+
+Одно `dcscor:value` со склеенным текстом (`A B C`) платформа читает молча как строку, отбор `В (&Параметр)` по нему ничего не находит. Список работает и у параметра без `valueListAllowed`.
 
 ### 11.8. Элементы структуры (structure items)
 

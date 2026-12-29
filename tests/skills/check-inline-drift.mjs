@@ -30,7 +30,60 @@ const SKILLS = join(ROOT, '.claude', 'skills');
 // variants[].port — вариант существует только в указанном порте (расхождение одного порта)
 // Заготовку по новой семье печатает: node debug/inline-utils/scan-dupes.mjs --stub <py>:<ps1>
 
+// secret:// resolver: db-repo is the authority, the platform-launching skills carry copies.
+const SECRET_CONSUMERS = [
+  'db-cfe-admin', 'db-dump-xml', 'db-load-git', 'db-load-xml', 'db-update',
+  'db-run', 'db-dump-cf', 'db-dump-dt', 'db-load-cf', 'db-load-dt',
+  'epf-build', 'epf-dump', 'web-publish',
+];
+
 const FAMILIES = [
+  // ─── secrets: secret:// resolver ──────────────────────────────────────────
+  ...[
+    ['Test-SecretReference', 'is_secret_ref'],
+    ['Get-SecretDisplayRef', '_show_ref'],
+    ['ConvertFrom-SecretReference', 'parse_secret_ref'],
+    ['Test-SecretAbsolutePath', '_secret_absolute_path'],
+    ['Get-SecretConfigPath', 'secret_config_path'],
+    ['Read-SecretProviderEntry', '_validate_secret_provider'],
+    ['Read-SecretConfig', 'load_secret_providers'],
+    ['Invoke-SecretProvider', 'run_provider'],
+    ['Resolve-SecretValue', 'resolve_secret'],
+    ['Assert-NoSecretReference', 'reject_secret_user'],
+  ].map(([ps1, py]) => ({
+    name: `secrets: ${py}`, py, ps1,
+    variants: [{ id: 'base', authority: 'db-repo', consumers: SECRET_CONSUMERS }],
+  })),
+  ...[
+    'Get-SecretEnvValue',
+    'Join-Win32CommandLine',
+    'Initialize-SecretProcess',
+    'Invoke-SecretProviderProcess',
+  ].map(ps1 => ({
+    name: `secrets: ${ps1}`, py: null, ps1,
+    variants: [{ id: 'base', authority: 'db-repo', consumers: SECRET_CONSUMERS }],
+  })),
+  ...[
+    '_normalize_timeout',
+    '_kill_provider_tree',
+    'SecretError',
+  ].map(py => ({
+    name: `secrets: ${py}`, py, ps1: null,
+    variants: [{ id: 'base', authority: 'db-repo', consumers: SECRET_CONSUMERS }],
+  })),
+  ...[
+    ['SecretPrefix', 'SECRET_PREFIX'],
+    ['SecretConfigEnv', 'SECRET_CONFIG_ENV'],
+    ['SecretConfigVersion', 'SECRET_CONFIG_VERSION'],
+    ['SecretDefaultTimeoutMs', 'SECRET_DEFAULT_TIMEOUT_MS'],
+    ['SecretMaxStdoutBytes', 'SECRET_MAX_STDOUT_BYTES'],
+    ['SecretMaxTimeoutMs', 'SECRET_MAX_TIMEOUT_MS'],
+    ['SecretProviderRegex', 'SECRET_PROVIDER_RE'],
+  ].map(([ps1, py]) => ({
+    name: `secrets const: ${py}`, kind: 'const', py, ps1,
+    variants: [{ id: 'base', authority: 'db-repo', consumers: SECRET_CONSUMERS }],
+  })),
+
   // ─── внешние источники данных: формат файла таблицы один на всех ─────────
   // Таблица внешнего источника — отдельный файл, и создать его может как meta-compile
   // (источник целиком), так и meta-edit (добавить таблицу в существующий). Формат обязан
@@ -64,7 +117,7 @@ const FAMILIES = [
     name: 'support-guard: get_edit_mode', py: '_sg_get_edit_mode', ps1: 'Get-EditMode',
     variants: [
       { id: 'full', authority: 'cf-edit',
-        consumers: ['form-add', 'form-compile', 'form-edit', 'help-add', 'interface-edit', 'meta-compile',
+        consumers: ['cfe-transfer', 'form-add', 'form-compile', 'form-edit', 'help-add', 'interface-edit', 'meta-compile',
           'meta-edit', 'meta-remove', 'mxl-compile', 'role-compile', 'role-edit', 'skd-compile', 'skd-edit',
           'subsystem-compile', 'subsystem-edit', 'template-add', 'xdto-compile', 'xdto-edit'] },
     ],
@@ -91,7 +144,7 @@ const FAMILIES = [
       // вверх. Группа db-* использует её же, чтобы найти запись базы и взять реквизиты
       // хранилища и путь к платформе — задача одна, поэтому семья общая, а не вторая с тем же телом.
       { id: 'full', authority: 'cf-edit',
-        consumers: ['cfe-borrow', 'db-cfe-admin', 'db-create', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml',
+        consumers: ['cfe-transfer', 'cfe-borrow', 'db-cfe-admin', 'db-create', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml',
           'db-load-cf', 'db-load-dt', 'db-load-git', 'db-load-xml', 'db-repo', 'db-run', 'db-update',
           'epf-build', 'epf-dump', 'web-publish', 'v8-xsd-fetch', 'skd-validate',
           'form-add', 'form-compile', 'form-edit', 'help-add', 'interface-edit', 'meta-compile',
@@ -103,12 +156,28 @@ const FAMILIES = [
     name: 'support-guard: root_uuid', py: '_sg_root_uuid', ps1: 'Get-RootUuid',
     variants: [
       { id: 'full', authority: 'cf-edit',
-        consumers: ['form-add', 'form-compile', 'form-edit', 'help-add', 'interface-edit', 'meta-compile',
+        consumers: ['cfe-transfer', 'form-add', 'form-compile', 'form-edit', 'help-add', 'interface-edit', 'meta-compile',
           'meta-edit', 'meta-remove', 'mxl-compile', 'role-compile', 'role-edit', 'skd-compile', 'skd-edit',
           'subsystem-compile', 'subsystem-edit', 'template-add', 'xdto-compile', 'xdto-edit'],
         // support-edit и *-info читают uuid для ОТОБРАЖЕНИЯ состояния поддержки; в PY-портах
         // *-info пользуются другим путём, поэтому копия только в PS1.
         consumersPs1: ['form-info', 'mxl-info', 'role-info', 'skd-info', 'subsystem-info', 'support-edit'] },
+    ],
+  },
+
+  // ─── Футер обрезки info-навыков: диапазон строк + готовый NEXT PAGE ───────
+  {
+    name: 'paging: footer', py: 'paging_footer', ps1: 'Get-PagingFooter',
+    variants: [
+      { id: 'base', authority: 'meta-info',
+        consumers: ['cf-info', 'subsystem-info', 'form-info', 'mxl-info', 'role-info', 'skd-info', 'xdto-info'] },
+    ],
+  },
+  {
+    name: 'paging: command', py: 'format_paging_command', ps1: 'Format-PagingCommand',
+    variants: [
+      { id: 'base', authority: 'meta-info',
+        consumers: ['cf-info', 'subsystem-info', 'form-info', 'mxl-info', 'role-info', 'skd-info', 'xdto-info'] },
     ],
   },
 
@@ -120,7 +189,7 @@ const FAMILIES = [
       // если <каталог>.xml — корень ExternalDataProcessor/ExternalReport, чего в дереве
       // конфигурации не бывает. Поэтому вариант один на всех, переключателя не нужно.
       { id: 'base', authority: 'form-compile',
-        consumers: ['cfe-borrow', 'cfe-patch-method', 'form-add', 'help-add', 'interface-edit',
+        consumers: ['cfe-borrow', 'cfe-patch-method', 'form-add', 'form-edit', 'help-add', 'interface-edit',
           'meta-compile', 'mxl-compile', 'role-compile', 'role-edit', 'subsystem-compile', 'template-add', 'xdto-compile'] },
     ],
   },
@@ -131,6 +200,12 @@ const FAMILIES = [
     name: 'root_version', py: 'root_version', ps1: 'Get-RootVersion',
     variants: [
       { id: 'base', authority: 'meta-validate', consumers: ['cf-validate', 'cfe-validate', 'epf-validate', 'form-validate', 'interface-validate', 'role-validate', 'skd-validate', 'subsystem-validate'] },
+    ],
+  },
+  {
+    name: 'validator routing: foreign_validator_hint', py: 'foreign_validator_hint', ps1: 'Get-ForeignValidatorHint',
+    variants: [
+      { id: 'base', authority: 'meta-validate', consumers: ['cf-validate', 'cfe-validate', 'epf-validate', 'form-validate', 'interface-validate', 'mxl-validate', 'role-validate', 'skd-validate', 'subsystem-validate', 'xdto-validate'] },
     ],
   },
   {
@@ -149,8 +224,8 @@ const FAMILIES = [
     name: 'format_rank', py: 'format_rank', ps1: 'Get-FormatRank',
     variants: [
       { id: 'base', authority: 'meta-compile',
-        consumers: ['cf-init', 'cf-validate', 'cfe-borrow', 'cfe-init', 'cfe-patch-method', 'cfe-validate', 'epf-build',
-          'epf-init', 'epf-validate', 'erf-init', 'form-add', 'form-compile', 'form-validate',
+        consumers: ['cf-init', 'cf-validate', 'cfe-borrow', 'cfe-init', 'cfe-patch-method', 'cfe-transfer', 'cfe-validate', 'epf-build',
+          'epf-init', 'epf-validate', 'erf-init', 'form-add', 'form-compile', 'form-edit', 'form-validate',
           'meta-validate', 'mxl-compile', 'role-compile', 'role-edit', 'skd-validate', 'subsystem-compile', 'subsystem-edit',
           'template-add', 'xdto-compile'] },
     ],
@@ -181,19 +256,143 @@ const FAMILIES = [
   {
     name: 'BSL: таблица ключевых слов', py: 'bsl_keywords', ps1: 'Get-BslKeywords',
     variants: [
-      { id: 'base', authority: 'cfe-patch-method', consumers: ['cfe-diff', 'cfe-validate'] },
+      { id: 'base', authority: 'cfe-patch-method', consumers: ['cfe-diff', 'cfe-transfer', 'cfe-validate'] },
     ],
   },
   {
     name: 'BSL: вид маркера правки', py: 'bsl_marker_kind', ps1: 'Get-BslMarkerKind',
     variants: [
-      { id: 'base', authority: 'cfe-patch-method', consumers: ['cfe-diff'] },
+      { id: 'base', authority: 'cfe-patch-method', consumers: ['cfe-transfer'] },
     ],
   },
   {
     name: 'BSL: разбор аннотаций перехвата', py: 'get_interceptors', ps1: 'Get-Interceptors',
     variants: [
-      { id: 'base', authority: 'cfe-patch-method', consumers: ['cfe-diff'] },
+      { id: 'base', authority: 'cfe-patch-method', consumers: ['cfe-diff', 'cfe-transfer'] },
+    ],
+  },
+  // Проверка переноса cfe-transfer классифицирует правки &ИзменениеИКонтроль теми же сопоставлениями,
+  // что cfe-patch-method -Check. Разойдись копия — два навыка дадут разные вердикты по одному методу.
+  // Третий элемент — потребители, если они не только cfe-transfer.
+  ...[
+    ['Get-KwAlt', 'kw_alt', ['cfe-diff', 'cfe-transfer']],
+    ['Get-BslLang', 'bsl_lang'],
+    ['Split-TopLevel', 'split_top_level'],
+    ['Test-ContextDirective', 'is_context_directive'],
+    ['Read-Signature', 'read_signature'],
+    ['Get-EffectiveCondition', 'effective_condition'],
+    ['Get-EnclosingChain', 'get_enclosing_chain'],
+    ['Extract-Method', 'extract_method'],
+    ['Get-ProcNames', 'get_proc_names'],
+    ['Get-Normalized', 'normalize'],
+    ['Parse-MarkedBody', 'parse_marked_body'],
+    ['Find-UniqueIndex', 'find_unique_index'],
+    ['Find-UniqueRun', 'find_unique_run'],
+    ['Test-Significant', 'test_significant'],
+    ['Get-SignificantProjection', 'significant_projection'],
+    ['Test-RunAt', 'test_run_at'],
+    ['Test-DeleteAbsorbed', 'test_delete_absorbed'],
+    ['Get-AbsorbedInPlace', 'get_absorbed_in_place'],
+    ['Resolve-InsertionPointExact', 'resolve_insertion_point_exact'],
+    ['Resolve-InsertionPoint', 'resolve_insertion_point'],
+  ].map(([ps1, py, consumers = ['cfe-transfer']]) => ({
+    name: `BSL: ${py}`, py, ps1,
+    variants: [{ id: 'base', authority: 'cfe-patch-method', consumers }],
+  })),
+  // Разница заимствованной формы в cfe-diff и cfe-transfer пишется нотацией form-info — одни теги и типы
+  {
+    name: 'форма: format_type', py: 'format_type', ps1: 'Format-Type',
+    variants: [
+      { id: 'base', authority: 'form-info', consumers: ['cfe-diff', 'cfe-transfer'] },
+      { id: 'metadata', authority: 'meta-info', consumers: [],
+        why: 'тип реквизита объекта метаданных, а не формы: свой набор типов и своя запись' },
+    ],
+  },
+  {
+    name: 'форма: get_element_tag', py: 'get_element_tag', ps1: 'Get-ElementTag',
+    variants: [{ id: 'base', authority: 'form-info', consumers: ['cfe-diff', 'cfe-transfer'] }],
+  },
+
+  // ─── cfe-diff ↔ cfe-transfer: разбор расширения ─────────────────────────
+  // Сверка переноса выделена из cfe-diff в отдельный навык. Обзор и сверка читают расширение
+  // одинаково: объект и его модули/формы, разница формы с BaseForm, собственные методы, адресация
+  // разделов. Разойдись копия — обзор покажет правку, которой сверка не видит, или наоборот.
+  ...[
+    ['Resolve-InputPath', 'resolve_input_path'],
+    ['Read-ConfigurationProps', 'read_configuration_props'],
+    ['Remove-ExtPrefix', 'remove_ext_prefix'],
+    ['Get-Short', 'get_short'],
+    ['Get-Plural', 'plural'],
+    ['Get-RelPath', 'rel_path'],
+    ['Read-BslLines', 'read_bsl_lines'],
+    ['Find-DeclAfter', 'find_decl_after'],
+    ['Read-MdObject', 'read_md_object'],
+    ['Test-AdoptedNode', 'test_adopted_node'],
+    ['Get-MdChildName', 'md_child_name'],
+    ['Test-HasElementChild', 'has_element_child'],
+    ['Get-KindWord', 'kind_word'],
+    ['Get-ObjContext', 'get_obj_context'],
+    ['Get-ObjForms', 'get_obj_forms'],
+    ['Get-ObjModules', 'get_obj_modules'],
+    ['Read-FormDoc', 'read_form_doc'],
+    ['Test-FormElement', 'is_form_element'],
+    ['Add-FormElements', 'add_form_elements'],
+    ['Get-FormElementIndex', 'form_element_index'],
+    ['Get-LcsSet', 'lcs_set'],
+    ['Get-MovedSet', 'get_moved_set'],
+    ['Get-PropMap', 'get_prop_map'],
+    ['Get-NodeCanon', 'node_canon'],
+    ['Add-NodeCanon', null],
+    ['Test-SameProp', null],
+    ['Get-CmpKey', 'cmp_key'],
+    ['Get-PropDisplay', 'prop_display'],
+    ['Get-EventList', 'event_list'],
+    ['Get-EventKeySet', 'event_key_set'],
+    ['Get-SectionMap', 'section_map'],
+    ['Get-FormDiff', 'get_form_diff'],
+    ['Get-PropChangeText', 'prop_change_text'],
+    ['Get-MoveText', 'move_text'],
+    ['Get-EventText', 'event_text'],
+    ['Get-CallTypeHandlers', 'call_type_handlers'],
+    ['Get-ProcDecls', 'get_proc_decls'],
+    ['Get-TopCodeLine', 'get_top_code_line'],
+    ['Get-ModuleChanges', 'get_module_changes'],
+    ['Get-SubsystemContent', 'get_subsystem_content'],
+    ['Test-NameMatch', null],
+    ['Get-SectionLayout', 'section_layout'],
+    [null, 'elem_children'],
+    [null, 'path_key'],
+    [null, 'read_xml'],
+    [null, '_ws'],
+  ].map(([ps1, py]) => ({
+    name: `cfe-разбор: ${py || ps1}`, py, ps1,
+    variants: [{ id: 'base', authority: 'cfe-diff', consumers: ['cfe-transfer'] }],
+  })),
+
+  // ─── СКД: краткая запись значения ────────────────────────────────────────
+  // compile и edit читают вариант стандартного периода в краткой записи как период, а decompile
+  // по тому же списку решает, можно ли строку записать кратко. Разъехавшийся список даёт тихую
+  // подмену строки периодом на круге decompile → compile (ревью #119).
+  {
+    name: 'СКД: варианты стандартного периода', py: 'standard_period_variants', ps1: 'Get-StandardPeriodVariants',
+    variants: [
+      { id: 'base', authority: 'skd-compile', consumers: ['skd-edit', 'skd-decompile'] },
+    ],
+  },
+  // Вариант периода принимается в любом регистре, а в XML уходит написанием платформы — иначе
+  // значение перечисления недопустимо, а compile и edit напишут одно и то же по-разному.
+  {
+    name: 'СКД: вариант периода в каноничном написании', py: 'resolve_standard_period_variant', ps1: 'Resolve-StandardPeriodVariant',
+    variants: [
+      { id: 'base', authority: 'skd-compile', consumers: ['skd-edit'] },
+    ],
+  },
+  // Какое значение краткой записи — ссылка (DesignTimeValue). Урезанные копии регулярки писали
+  // Задача.X.Y в отборе строкой, а decompile при этом опускал тип, полагаясь на авто-определение.
+  {
+    name: 'СКД: литерал ссылки в значении', py: 'is_ref_value_literal', ps1: 'Test-RefValueLiteral',
+    variants: [
+      { id: 'base', authority: 'skd-compile', consumers: ['skd-edit', 'skd-decompile'] },
     ],
   },
 
@@ -271,6 +470,46 @@ const FAMILIES = [
     ],
   },
 
+  // ─── role-compile ↔ role-edit: русские типы в имени объекта ───────────────
+  // Имя объекта чередует тип и имя (Тип.Имя[.Тип.Имя…]), и переводятся только позиции типа.
+  // Иначе реквизит с именем-синонимом типа («Документ», «Обработка») уходит как
+  // Document/DataProcessor и не находится. Разойдись копия — навыки разойдутся в разборе пути.
+  {
+    name: 'role: translate_object_name', py: 'translate_object_name', ps1: 'Translate-ObjectName',
+    variants: [{ id: 'base', authority: 'role-compile', consumers: ['role-edit'] }],
+  },
+  // Права переводятся без учёта регистра и в каноничное английское написание — иначе py-порт
+  // не примет «чтение», а PS запишет «read» как ввёл пользователь.
+  {
+    name: 'role: translate_right_name', py: 'translate_right_name', ps1: 'Translate-RightName',
+    variants: [{ id: 'base', authority: 'role-compile', consumers: ['role-edit'] }],
+  },
+  {
+    name: 'parse_primitive_type', py: 'parse_primitive_type', ps1: 'Parse-PrimitiveType',
+    // Number/String/Date: грамматика и синонимы одни на все навыки; умолчание голого типа зависит
+    // от места (хранимый реквизит 10,0/10, СКД и макет — без ограничения) и приходит аргументами.
+    variants: [
+      { id: 'base', authority: 'meta-compile', consumers: ['meta-edit', 'form-compile', 'form-edit', 'skd-compile', 'skd-edit', 'mxl-compile'] },
+    ],
+  },
+
+  {
+    name: 'get_value_kind_type', py: 'get_value_kind_type', ps1: 'Get-ValueKindType',
+    // Вид значения для эмиттеров значений параметров: примитив любого написания → decimal/string/date/…
+    variants: [
+      { id: 'base', authority: 'skd-compile', consumers: ['skd-edit', 'form-compile', 'form-edit'] },
+    ],
+  },
+  {
+    name: 'add_nonneg_flag', py: 'add_nonneg_flag', ps1: 'Add-NonnegFlag',
+    variants: [{ id: 'base', authority: 'meta-compile', consumers: ['meta-edit'] }],
+  },
+  {
+    name: 'get_fill_type_category', py: 'get_fill_type_category', ps1: 'Get-FillTypeCategory',
+    // Категория типа реквизита для пустого FillValue — одна у создания и правки
+    variants: [{ id: 'base', authority: 'meta-compile', consumers: ['meta-edit'] }],
+  },
+
   // ─── Экранирование XML ───────────────────────────────────────────────────
   // Платформа в ТЕКСТЕ элемента экранирует только & < > (кавычка и апостроф остаются сырыми —
   // проверено раундтрипом через базу), а в ЗНАЧЕНИИ АТРИБУТА добавляет &quot;: внутри "..."
@@ -290,6 +529,15 @@ const FAMILIES = [
         consumers: ['cf-init', 'cfe-init', 'epf-init', 'erf-init', 'form-compile', 'form-edit',
           'meta-edit', 'mxl-compile', 'role-compile', 'role-edit', 'skd-compile', 'skd-edit',
           'subsystem-compile', 'subsystem-edit', 'xdto-compile'] },
+    ],
+  },
+  // ─── Ошибка разбора XML: блок для вывода вместо трассы ───────────────────
+  // Функция только строит строки (место, сообщение парсера, выдержка с указателем); что печатать
+  // вокруг — итог валидатора, коды выхода — решает навык. Поэтому тело общее у validate и info.
+  {
+    name: 'format_xml_parse_error', py: 'format_xml_parse_error', ps1: 'Format-XmlParseError',
+    variants: [
+      { id: 'excerpt', authority: 'mxl-validate', consumers: ['mxl-info'] },
     ],
   },
   // ─── Сохранение стиля XML при round-trip (#44/#46/#47) ───────────────────
@@ -349,6 +597,14 @@ const FAMILIES = [
       { id: 'base', authority: 'db-load-xml', consumers: ['db-load-cf', 'db-load-git', 'db-update'] },
     ],
   },
+  // ─── Отдельный /UpdateDBCfg с областью расширения ─────────────────────────
+  // Загрузка расширения и применение к БД — разные запуски; копия живёт в db-load-xml
+  // и db-load-git. У db-update свой helper шире (Dynamic/Server/WarningsAsErrors и
+  // strict-флаг), поэтому он назван иначе и в эту семью не входит.
+  {
+    name: 'db-load: update scope', py: 'run_update_scope', ps1: 'Invoke-UpdateRun',
+    variants: [{ id: 'base', authority: 'db-load-xml', consumers: ['db-load-git'] }],
+  },
   // Дополнительные аргументы: и владение ключами, и запрет пакетных команд. Разъехавшиеся копии
   // означали бы, что один навык отбивает команду, отменяющую его же операцию, а соседний — нет.
   {
@@ -359,6 +615,49 @@ const FAMILIES = [
           'db-load-git', 'db-load-xml', 'db-repo', 'db-run', 'db-update', 'epf-build', 'epf-dump'] },
       // В epf-build два скрипта, и копия семьи есть в каждом — гард сверяет обе.
     ],
+  },
+  // Проектные v8args/ibcmdargs: 15 копий чтения .v8-project.json — разъехавшись, порт режет строку
+  // на символы, а соседний берёт её одним аргументом.
+  {
+    name: 'platform: project_extra_args', py: 'project_extra_args', ps1: 'Get-ProjectExtraArgs',
+    variants: [
+      { id: 'base', authority: 'db-create',
+        consumers: ['db-cfe-admin', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml', 'db-load-cf', 'db-load-dt',
+          'db-load-git', 'db-load-xml', 'db-repo', 'db-run', 'db-update', 'epf-build', 'epf-dump'] },
+    ],
+  },
+  // Квотирование доп. аргументов 1cv8: без кавычек платформа молча режет значение по пробелу
+  // (debug/v8args-quoting).
+  {
+    name: 'platform: quote_if_needed', py: 'quote_if_needed', ps1: 'ConvertTo-QuotedIfNeeded',
+    variants: [
+      { id: 'base', authority: 'db-create',
+        consumers: ['db-cfe-admin', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml', 'db-load-cf', 'db-load-dt',
+          'db-load-git', 'db-load-xml', 'db-repo', 'db-run', 'db-update', 'epf-build', 'epf-dump'] },
+    ],
+  },
+  // Свободный текст в кавычках (пользователь, пароль, комментарий, метка, параметр запуска):
+  // кавычка внутри удваивается, одиночная молча обрывает значение (ПР #141, debug/db-repo-quotes).
+  {
+    name: 'platform: quote_text', py: 'quote_text', ps1: 'ConvertTo-QuotedText',
+    variants: [
+      { id: 'base', authority: 'db-create',
+        consumers: ['db-cfe-admin', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml', 'db-load-cf', 'db-load-dt',
+          'db-load-git', 'db-load-xml', 'db-repo', 'db-run', 'db-update', 'epf-build', 'epf-dump'] },
+    ],
+  },
+  // Булевы флаги DSL — общий читатель: true|да|истина / false|нет|ложь и 1/0 → bool, иное — отказ без
+  // записи. Нормализация в точке, где код ждёт bool. Без него порты расходились: PS (-eq) принимал
+  // "false", py (is) — нет. Перевод навыков — по одному (память project_dsl_bool_lenient).
+  {
+    name: 'dsl: to_dsl_bool', py: 'to_dsl_bool', ps1: 'ConvertTo-DslBool',
+    variants: [ { id: 'base', authority: 'meta-compile', consumers: ['meta-edit', 'skd-compile', 'form-compile', 'form-edit', 'mxl-compile',
+      'subsystem-compile', 'role-compile', 'cf-edit'] } ],
+  },
+  {
+    name: 'dsl: get_dsl_bool', py: 'get_dsl_bool', ps1: 'Get-DslBool',
+    variants: [ { id: 'base', authority: 'meta-compile', consumers: ['meta-edit', 'skd-compile', 'form-compile', 'form-edit', 'mxl-compile',
+      'subsystem-compile', 'role-compile', 'cf-edit'] } ],
   },
   {
     name: 'platform: arg_key_match', py: 'arg_key_match', ps1: 'Test-ArgKeyMatch',
@@ -387,20 +686,92 @@ const FAMILIES = [
           'db-load-xml', 'db-repo', 'db-update', 'epf-build', 'epf-dump', 'db-cfe-admin'] },
     ],
   },
+  // ─── обвязка запуска платформы и маскировка: копии были без гарда ──────────
+  // Initialize-PlatformProcess (встроенный C#) и run_platform_process — нижний слой запуска;
+  // расхождение здесь означает разное поведение портов на одном и том же сценарии.
+  {
+    name: 'platform: initialize_process', py: null, ps1: 'Initialize-PlatformProcess',
+    variants: [
+      // db-run запускает Предприятие через Start-Process: захват вывода и stdin ему не нужны.
+      { id: 'base', authority: 'db-create',
+        consumers: ['db-cfe-admin', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml', 'db-load-cf', 'db-load-dt',
+          'db-load-git', 'db-load-xml', 'db-repo', 'db-update', 'epf-build', 'epf-dump'] },
+    ],
+  },
+  {
+    name: 'platform: run_platform_process', py: 'run_platform_process', ps1: null,
+    variants: [
+      { id: 'base', authority: 'db-create',
+        consumers: ['db-cfe-admin', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml', 'db-load-cf', 'db-load-dt',
+          'db-load-git', 'db-load-xml', 'db-repo', 'db-update', 'epf-build', 'epf-dump'] },
+    ],
+  },
+  {
+    name: 'platform: run_ibcmd', py: 'run_ibcmd', ps1: null,
+    variants: [
+      // db-repo работает только через 1cv8: у хранилища нет режима ibcmd.
+      { id: 'base', authority: 'db-create',
+        consumers: ['db-cfe-admin', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml', 'db-load-cf', 'db-load-dt',
+          'db-load-git', 'db-load-xml', 'db-update', 'epf-build', 'epf-dump'] },
+    ],
+  },
+  {
+    name: 'platform: format_args_for_display', py: 'format_args_for_display', ps1: 'Format-ArgsForDisplay',
+    variants: [
+      { id: 'base', authority: 'db-create',
+        consumers: ['db-cfe-admin', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml', 'db-load-cf', 'db-load-dt',
+          'db-load-git', 'db-load-xml', 'db-repo', 'db-run', 'db-update', 'epf-build', 'epf-dump'] },
+    ],
+  },
+  // Прототип опционального /@-транспорта (issue #143): пока только в db-dump-cf.
+  {
+    name: 'platform: secure_command_line', py: 'secure_command_line_enabled', ps1: 'Test-SecureCommandLine',
+    variants: [{ id: 'base', authority: 'db-dump-cf',
+      consumers: ['db-dump-dt', 'db-dump-xml', 'db-load-dt', 'epf-dump',
+        'db-load-cf', 'db-load-xml', 'db-update', 'db-load-git', 'db-repo', 'epf-build', 'db-cfe-admin', 'db-run'] }],
+  },
+  {
+    name: 'platform: build_platform_launch', py: 'build_platform_launch', ps1: 'Build-PlatformLaunch',
+    variants: [{ id: 'base', authority: 'db-dump-cf',
+      consumers: ['db-dump-dt', 'db-dump-xml', 'db-load-dt', 'epf-dump',
+        'db-load-cf', 'db-load-xml', 'db-update', 'db-load-git', 'db-repo', 'epf-build', 'db-cfe-admin', 'db-run'] }],
+  },
+  {
+    name: 'platform: remove_platform_launch', py: 'remove_platform_launch', ps1: 'Remove-PlatformLaunch',
+    variants: [{ id: 'base', authority: 'db-dump-cf',
+      consumers: ['db-dump-dt', 'db-dump-xml', 'db-load-dt', 'epf-dump',
+        'db-load-cf', 'db-load-xml', 'db-update', 'db-load-git', 'db-repo', 'epf-build', 'db-cfe-admin', 'db-run'] }],
+  },
+  // Списки ключей — не функции, но копируются так же: в них расхождение значит, что навык
+  // маскирует не тот набор ключей. Варианты различаются набором ключей (хранилище, -Pwd).
+  {
+    name: 'platform: V8 secret keys', kind: 'const', py: 'V8_SECRET_KEYS', ps1: 'V8SecretKeys',
+    variants: [
+      { id: 'base', authority: 'db-create',
+        consumers: ['db-dump-cf', 'db-dump-dt', 'db-load-cf', 'db-load-dt', 'db-run', 'epf-build', 'epf-dump'] },
+      { id: 'repository', authority: 'db-update',
+        why: 'навыки хранилища маскируют ещё и /ConfigurationRepositoryP',
+        consumers: ['db-cfe-admin', 'db-dump-xml', 'db-load-git', 'db-load-xml'] },
+      { id: 'repository-pwd', authority: 'db-repo',
+        why: 'db-repo добавляет -Pwd — пароль пользователя хранилища',
+        consumers: [] },
+    ],
+  },
+  {
+    name: 'platform: ibcmd secret keys', kind: 'const', py: 'IBCMD_SECRET_KEYS', ps1: 'IbcmdSecretKeys',
+    variants: [
+      { id: 'base', authority: 'db-create',
+        consumers: ['db-cfe-admin', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml', 'db-load-cf', 'db-load-dt',
+          'db-load-git', 'db-load-xml', 'db-run', 'db-update', 'epf-build', 'epf-dump'] },
+      { id: 'empty', authority: 'db-repo', why: 'db-repo не запускает ibcmd', consumers: [] },
+    ],
+  },
   {
     name: 'platform: decode_platform_bytes', py: 'decode_platform_bytes', ps1: 'ConvertFrom-PlatformBytes',
     variants: [
       { id: 'base', authority: 'db-create',
         consumers: ['db-dump-cf', 'db-dump-dt', 'db-dump-xml', 'db-load-cf', 'db-load-dt', 'db-load-git',
           'db-load-xml', 'db-repo', 'db-update', 'epf-build', 'epf-dump', 'db-cfe-admin'] },
-    ],
-  },
-  {
-    name: 'platform: redact', py: '_redact', ps1: 'Protect-Secrets',
-    variants: [
-      { id: 'base', authority: 'db-dump-cf',
-        consumers: ['db-dump-dt', 'db-dump-xml', 'db-load-cf', 'db-load-dt', 'db-load-git',
-          'db-load-xml', 'db-repo', 'db-run', 'db-update', 'epf-build', 'epf-dump', 'db-cfe-admin'] },
     ],
   },
   {
@@ -459,6 +830,29 @@ const FAMILIES = [
     variants: [{ id: 'base', authority: 'db-repo',
       consumers: ['db-cfe-admin', 'db-create', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml', 'db-load-cf',
         'db-load-dt', 'db-load-git', 'db-load-xml', 'db-run', 'db-update', 'epf-build', 'epf-dump',
+        'web-publish'] }],
+  },
+  {
+    // Относительный -InfoBasePath — от корня проекта, как configSrc: ibcmd считает его от --data.
+    name: 'repository: resolve_infobase_path', py: 'resolve_infobase_path', ps1: 'Resolve-InfoBasePath',
+    variants: [{ id: 'base', authority: 'db-repo',
+      consumers: ['db-cfe-admin', 'db-create', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml', 'db-load-cf',
+        'db-load-dt', 'db-load-git', 'db-load-xml', 'db-run', 'db-update', 'epf-build', 'epf-dump',
+        'web-publish'] }],
+  },
+  {
+    // Пути файлов и каталогов — абсолютные от рабочего каталога: ibcmd отбрасывает ведущие «..».
+    name: 'paths: resolve_work_path', py: 'resolve_work_path', ps1: 'Resolve-WorkPath',
+    variants: [{ id: 'base', authority: 'db-load-xml',
+      consumers: ['db-create', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml', 'db-load-cf', 'db-load-dt',
+        'db-load-git', 'epf-build', 'epf-dump'] }],
+  },
+  {
+    // Очистка пути, переданного вызывающим: кавычки, хвостовой разделитель, отказ на «C:x».
+    name: 'paths: clean_path', py: 'clean_path', ps1: 'ConvertTo-CleanPath',
+    variants: [{ id: 'base', authority: 'db-load-xml',
+      consumers: ['db-cfe-admin', 'db-create', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml', 'db-load-cf',
+        'db-load-dt', 'db-load-git', 'db-repo', 'db-run', 'db-update', 'epf-build', 'epf-dump',
         'web-publish'] }],
   },
   {
@@ -533,7 +927,7 @@ const FAMILIES = [
       { id: 'base', authority: 'meta-compile',
         consumers: [
           'cf-edit', 'cf-info', 'cf-init', 'cf-validate', 'cfe-borrow', 'cfe-diff', 'cfe-init',
-          'cfe-patch-method', 'cfe-validate', 'db-cfe-admin', 'db-create', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml',
+          'cfe-patch-method', 'cfe-transfer', 'cfe-validate', 'db-cfe-admin', 'db-create', 'db-dump-cf', 'db-dump-dt', 'db-dump-xml',
           'db-load-cf', 'db-load-dt', 'db-load-git', 'db-load-xml', 'db-repo', 'db-run', 'db-update', 'epf-build',
           'epf-dump', 'epf-init', 'epf-validate', 'erf-init', 'form-add', 'form-compile',
           'form-decompile', 'form-edit', 'form-info', 'form-remove', 'form-validate', 'help-add',
@@ -633,7 +1027,7 @@ const FAMILIES = [
     py: 'get_new_object_position', ps1: 'Get-NewObjectPosition',
     variants: [
       { id: 'base', authority: 'meta-compile',
-        consumers: ['cf-edit', 'cfe-borrow', 'role-compile', 'xdto-compile'] },
+        consumers: ['cf-edit', 'cfe-borrow', 'cfe-transfer', 'role-compile', 'xdto-compile'] },
     ],
   },
   {
@@ -641,7 +1035,7 @@ const FAMILIES = [
     py: 'is_order_sensitive_type', ps1: 'Test-OrderSensitiveType',
     variants: [
       { id: 'base', authority: 'meta-compile',
-        consumers: ['cf-edit', 'cfe-borrow', 'role-compile', 'xdto-compile'] },
+        consumers: ['cf-edit', 'cfe-borrow', 'cfe-transfer', 'role-compile', 'xdto-compile'] },
     ],
   },
   {
@@ -649,7 +1043,43 @@ const FAMILIES = [
     py: 'compare_metadata_names', ps1: 'Compare-MetadataNames',
     variants: [
       { id: 'base', authority: 'meta-compile',
-        consumers: ['cf-edit', 'cfe-borrow', 'role-compile', 'xdto-compile'] },
+        consumers: ['cf-edit', 'cfe-borrow', 'cfe-transfer', 'role-compile', 'xdto-compile'] },
+    ],
+  },
+  // ─── Имя команды объекта ≠ стандартная команда вида (замер 8.3.24/8.3.27) ─────
+  {
+    name: 'Команды объекта: имена стандартных команд по виду',
+    py: 'reserved_command_names', ps1: 'Get-ReservedCommandNames',
+    variants: [
+      { id: 'base', authority: 'meta-validate', consumers: ['meta-compile', 'meta-edit'] },
+    ],
+  },
+  // ─── Порядок групп в <ChildObjects> ОБЪЕКТА (#123) ──────────────────────
+  // Канон зависит от вида (у документа Form до TabularSection) и равен xs:sequence <Вид>ChildObjects
+  // из MDClasses XSD; таблицу в коде с таблицей спеки (и с XSD, если скачан) сверяет check-object-child-order.
+  {
+    name: 'ChildObjects объекта: канон групп по виду',
+    py: 'object_child_order', ps1: 'Get-ObjectChildOrder',
+    variants: [
+      { id: 'base', authority: 'meta-edit',
+        consumers: ['cfe-borrow', 'cfe-transfer', 'form-add', 'form-compile', 'meta-validate', 'template-add'] },
+    ],
+  },
+  {
+    name: 'ChildObjects объекта: место вставки (DOM)',
+    py: 'find_child_anchor', ps1: 'Find-ChildAnchor',
+    variants: [
+      { id: 'base', authority: 'meta-edit',
+        consumers: ['cfe-borrow', 'cfe-transfer', 'form-add', 'template-add'],
+        consumersPs1: ['form-compile'] },
+    ],
+  },
+  {
+    name: 'ChildObjects объекта: место вставки (текст)',
+    py: 'insert_into_own_child_objects_by_canon', ps1: 'Insert-IntoOwnChildObjectsByCanon',
+    variants: [
+      { id: 'base', authority: 'cfe-borrow', consumers: [],
+        consumersPy: ['form-compile'] },
     ],
   },
   // ── Эмиттер элементов формы: form-edit добавляет элементы тем же кодом, что form-compile ──
@@ -662,6 +1092,7 @@ const FAMILIES = [
   { name: 'get_handler_name', py: 'get_handler_name', ps1: 'Get-HandlerName', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
   { name: 'get_element_name', py: 'get_element_name', ps1: 'Get-ElementName', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
   { name: 'normalize_call_type', py: 'normalize_call_type', ps1: 'Normalize-CallType', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'resolve_event_name', py: 'resolve_event_name', ps1: 'Resolve-EventName', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
   { name: 'get_event_pairs', py: 'get_event_pairs', ps1: 'Get-EventPairs', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
   { name: 'emit_events', py: 'emit_events', ps1: 'Emit-Events', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
   { name: 'Test-CompanionStructured', py: null, ps1: 'Test-CompanionStructured', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
@@ -812,7 +1243,41 @@ const FAMILIES = [
   { name: 'sort_element_tag_order', py: 'sort_element_tag_order', ps1: 'Sort-ElementTagOrder', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
   { name: 'Get-TagBlockEnd', py: null, ps1: 'Get-TagBlockEnd', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
   { name: '_sort_tag_blocks', py: '_sort_tag_blocks', ps1: 'Sort-TagBlocks', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
-  { name: 'warn_unknown_form_event', py: 'warn_unknown_form_event', ps1: 'Warn-UnknownFormEvent', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  // ── Каталог событий формы: генерируется из корпуса (debug/form-handlers/gen_event_catalog.py) в оба навыка ──
+  { name: 'формы: каталог событий', py: 'get_form_event_catalog', ps1: 'Get-FormEventCatalog', variants: [{ id: 'full', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'get_event_entry', py: 'get_event_entry', ps1: 'Get-EventEntry', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'test_event_pairs', py: 'test_event_pairs', ps1: 'Test-EventPairs', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'warn_events_ignored', py: 'warn_events_ignored', ps1: 'Warn-EventsIgnored', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'get_form_owner_kind', py: 'get_form_owner_kind', ps1: 'Get-FormOwnerKind', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'get_event_rank', py: 'get_event_rank', ps1: 'Get-EventRank', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'get_edit_distance', py: 'get_edit_distance', ps1: 'Get-EditDistance', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'get_event_hint', py: 'get_event_hint', ps1: 'Get-EventHint', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'report_unknown_events', py: 'report_unknown_events', ps1: 'Report-UnknownEvents', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'sort_event_pairs', py: 'sort_event_pairs', ps1: 'Sort-EventPairs', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'normalize_main_flag', py: 'normalize_main_flag', ps1: 'Normalize-MainFlag', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  // ── Заготовки обработчиков в модуле формы ──
+  { name: 'get_form_module_template', py: 'get_form_module_template', ps1: 'Get-FormModuleTemplate', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit', 'form-add'] }] },
+  { name: 'get_extension_name_prefix', py: 'get_extension_name_prefix', ps1: 'Get-ExtensionNamePrefix', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'register_handler', py: 'register_handler', ps1: 'Register-Handler', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'get_module_code_outline', py: 'get_module_code_outline', ps1: 'Get-ModuleCodeOutline', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'get_module_outline', py: 'get_module_outline', ps1: 'Get-ModuleOutline', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit', 'form-validate', 'form-info'] }] },
+  { name: 'read_module_text', py: 'read_module_text', ps1: 'Read-ModuleText', variants: [{ id: 'base', authority: 'form-validate', consumers: ['form-info'] }] },
+  { name: 'get_bsl_scan', py: 'get_bsl_scan', ps1: 'Get-BslScan', variants: [{ id: 'base', authority: 'form-edit', consumers: ['form-validate', 'form-info', 'form-compile'] }] },
+  { name: 'get_event_params', py: 'get_event_params', ps1: 'Get-EventParams', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'get_handler_stub', py: 'get_handler_stub', ps1: 'Get-HandlerStub', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'get_region_rank', py: 'get_region_rank', ps1: 'Get-RegionRank', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'get_handler_region_name', py: 'get_handler_region_name', ps1: 'Get-HandlerRegionName', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'add_stub_to_module', py: 'add_stub_to_module', ps1: 'Add-StubToModule', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  { name: 'update_form_module', py: 'update_form_module', ps1: 'Update-FormModule', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
+  {
+    name: 'get_table_source', py: 'get_table_source', ps1: 'Get-TableSource',
+    variants: [
+      { id: 'dsl', authority: 'form-compile', consumers: [],
+        why: 'тип реквизита берётся из attributes DSL: форма собирается целиком' },
+      { id: 'xml', authority: 'form-edit', consumers: [],
+        why: 'тип реквизита берётся из Attributes правимой формы: в DSL правки реквизита таблицы может не быть' },
+    ],
+  },
   { name: '_tag_block_end', py: '_tag_block_end', ps1: null, variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
   // ── Эмиттеры секций формы (реквизиты, команды, параметры, оформление, интерфейс, свойства) — общие с form-compile ──
   { name: 'normalize_enum_tags', py: 'normalize_enum_tags', ps1: 'Normalize-EnumTags', variants: [{ id: 'base', authority: 'form-compile', consumers: ['form-edit'] }] },
@@ -955,9 +1420,55 @@ function copiesOf(index, skill, lang, name) {
   return index.get(`${skill}|${lang}`)?.get(name) || [];
 }
 
+// ─── Индекс констант (списки секретных ключей) ──────────────────────────────
+// Присваивание верхнего уровня: `$script:V8SecretKeys = @(...)` / `V8_SECRET_KEYS = [...]`.
+// Значение — одна строка, поэтому тело = эта строка; многострочные присваивания здесь не живут.
+function extractConsts(text, lang) {
+  const out = new Map();
+  const re = lang === 'py'
+    ? /^([A-Z_][A-Z0-9_]*)\s*=\s*(.+)$/
+    : /^\$script:([A-Za-z_]\w*)\s*=\s*(.+)$/;
+  for (const line of text.split('\n')) {
+    const m = re.exec(line);
+    if (m && !out.has(m[1])) out.set(m[1], [line]);
+  }
+  return out;
+}
+
+function buildConstIndex() {
+  const index = new Map();
+  for (const skill of readdirSync(SKILLS)) {
+    const dir = join(SKILLS, skill, 'scripts');
+    if (!existsSync(dir)) continue;
+    for (const file of readdirSync(dir)) {
+      const lang = file.endsWith('.py') ? 'py' : file.endsWith('.ps1') ? 'ps1' : null;
+      if (!lang) continue;
+      const text = readFileSync(join(dir, file), 'utf8').replace(/^﻿/, '');
+      const key = `${skill}|${lang}`;
+      const acc = index.get(key) || new Map();
+      for (const [n, b] of extractConsts(text, lang)) {
+        acc.set(n, [...(acc.get(n) || []), { file, body: b }]);
+      }
+      index.set(key, acc);
+    }
+  }
+  return index;
+}
+
+function constCopiesOf(index, skill, lang, name) {
+  return index.get(`${skill}|${lang}`)?.get(name) || [];
+}
+
+// Сигнатуру не отбрасываем: у константы значима вся строка, включая имя.
+function hashConst(body) {
+  const sig = body.map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('#'));
+  return createHash('md5').update(sig.join(' ').replace(/\s+/g, ' ')).digest('hex').slice(0, 8);
+}
+
 // ─── Проверка ───────────────────────────────────────────────────────────────
 
 const index = buildIndex();
+const constIndex = buildConstIndex();
 const errors = [];
 const warns = [];
 
@@ -981,6 +1492,7 @@ for (const family of FAMILIES) {
   for (const lang of ['py', 'ps1']) {
     const fnName = family[lang];
     if (!fnName) continue;
+    const isConst = family.kind === 'const';
     const effective = variantsFor(family, lang);
     const declared = new Set(effective.flatMap((e) => e.members));
 
@@ -989,9 +1501,12 @@ for (const family of FAMILIES) {
     for (const { v, members } of effective) {
       const hashes = new Map(); // `${skill}` или `${skill} (${file})` -> хеш
       for (const skill of members) {
-        const copies = copiesOf(index, skill, lang, fnName);
+        const copies = isConst
+          ? constCopiesOf(constIndex, skill, lang, fnName)
+          : copiesOf(index, skill, lang, fnName);
         if (!copies.length) {
-          errors.push(`${family.name} [${lang}]: ${skill} объявлен в варианте '${v.id}', но функции ${fnName} в нём нет`);
+          const what = isConst ? 'константы' : 'функции';
+          errors.push(`${family.name} [${lang}]: ${skill} объявлен в варианте '${v.id}', но ${what} ${fnName} в нём нет`);
           continue;
         }
         for (const { file, body } of copies) {
@@ -999,7 +1514,8 @@ for (const family of FAMILIES) {
           // его скрипты — такие же копии и сверяются наравне.
           const main = file.startsWith(`${skill}.`);
           const label = main ? skill : `${skill} (${file})`;
-          hashes.set(label, { hash: hashBody(body, lang), main, skill });
+          const hash = isConst ? hashConst(body) : hashBody(body, lang);
+          hashes.set(label, { hash, main, skill });
         }
       }
       const authorityHash = hashes.get(v.authority)?.hash;
@@ -1021,19 +1537,21 @@ for (const family of FAMILIES) {
       seen.set(h, id);
     }
 
-    // 3. Навык содержит функцию, но в реестре не объявлен — новая копия проехала мимо.
-    for (const [key, fns] of index) {
+    // 3. Навык содержит функцию/константу, но в реестре не объявлен — новая копия проехала мимо.
+    for (const [key, fns] of (isConst ? constIndex : index)) {
       const [skill, l] = key.split('|');
       if (l !== lang || declared.has(skill) || !fns.has(fnName)) continue;
       errors.push(`${family.name} [${lang}]: ${skill} содержит ${fnName}, но в реестре не объявлен`);
     }
 
     // 4. Копия обязана быть не только ИДЕНТИЧНОЙ, но и РАЗРЕШИМОЙ: всё, что её тело зовёт,
+    // (для констант проверка неприменима — они ничего не вызывают).
     // должно быть определено в том же навыке. Иначе получаем вызов несуществующей функции —
     // в PowerShell это тихий ложный успех (CommandNotFoundException, но код возврата 0),
     // а в python трейсбек, то есть ещё и расхождение потоков ошибок между портами.
     // Что считать «вызовом своей функции»: имя, определённое в НАВЫКЕ-ЭТАЛОНЕ. Командлеты и
     // встроенные функции в эталоне не определены, поэтому список исключений не нужен.
+    if (isConst) continue;
     for (const { v, members } of effective) {
       const authorityFns = index.get(`${v.authority}|${lang}`);
       if (!authorityFns) continue;

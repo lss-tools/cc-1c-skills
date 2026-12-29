@@ -74,13 +74,13 @@ URL не передаётся позиционно — он берётся из 
 | `test … --report=file` | человеческий отчёт (виден прогресс + сводка) | — | JSON/JUnit в файл |
 | `test … --report=-` | **чистый машинный отчёт** (JSON или JUnit-XML) | человеческий прогресс | — |
 | `--format=allure …` | человеческий отчёт | — | артефакты allure в каталоге |
-| любой | — | — | exit code **0/1** всегда |
+| любой | — | — | exit code: **0** зелёный, **1** красные тесты, **2** `--global-timeout`, **3** зависла остановка, **5** нечего выполнять |
 
 ### Режим выполнения
 
 1. Загружается `webtest.config.mjs` (если есть).
 2. Обнаруживаются файлы `*.test.mjs`, читается каждый, извлекаются метаданные.
-3. Применяются фильтры `--tags` / `--grep` / `only`. Параметризованные тесты разворачиваются.
+3. Применяются фильтры `--tags` / `--grep` / `only`. Параметризованные тесты разворачиваются. Если выборка пуста или все её тесты `skip` — отказ с кодом **5** (как «no tests collected» у pytest) до загрузки `_hooks.mjs` и запуска браузера; отчёт пишется с `state: "empty"`.
 4. Запускается браузер и default-контекст (`chromium.launch()` либо `launchPersistentContext` в зависимости от `isolation`).
 5. Тесты выполняются последовательно **в алфавитном порядке относительного пути файла** (внутри файла — в порядке экспорта).
 6. Для каждого теста: лениво создаются нужные `BrowserContext`-ы (`ensureContext`), переключается активный, прогоняются хуки и тело, выполняется встроенный сброс состояния.
@@ -191,7 +191,7 @@ export default async function({ clerk, manager, step }) {
 **Ошибки:** `fetchErrorStack`
 **Контексты:** `createContext`, `setActiveContext`, `closeContext`, `listContexts`, `hasContext`, `getActiveContext`
 **Запись:** `startRecording`, `stopRecording`, `isRecording`, `addNarration`, `getCaptions`
-**Презентация:** `showCaption`, `hideCaption`, `showTitleSlide`, `hideTitleSlide`, `showImage`, `hideImage`, `highlight`, `unhighlight`, `setHighlight`, `isHighlightMode`
+**Презентация:** `showCaption`, `hideCaption`, `showSlide`, `hideSlide`, `prepareSlides`, `setSlideTheme`, `loadSlides`, `showTitleSlide`, `hideTitleSlide`, `showImage`, `hideImage`, `highlight`, `unhighlight`, `setHighlight`, `isHighlightMode`
 **Утилиты:** `screenshot`, `wait`, `getPage`, `getSession`, `readFileSync`, `writeFileSync`
 
 > `dismissPendingErrors` — внутренняя функция (browser.mjs), на `ctx` не публикуется. Тест её не вызывает напрямую: она срабатывает автоматически перед каждым ACTION_FN и внутри встроенного сброса.
@@ -216,8 +216,8 @@ ctx.testInfo = {
   attempt,          // 1..maxAttempts (1-based)
   maxAttempts,      // 1 + retry
   param,            // { ... } | undefined (для export const params)
-  contexts: {       // объект, всегда 1+ ключей; зеркалит config.contexts
-    a: { url, isolation, ...customFields },
+  contexts: {       // объект, всегда 1+ ключей; зеркалит config.contexts без password
+    a: { url, isolation, user, ...customFields },
     b: { ... },
   },
   primaryContext,   // 'a' — имя контекста, активного на входе в тест
@@ -478,6 +478,11 @@ export default {
   },
   defaultContext: 'clerk',
 
+  // Вход под пользователем (§8 «Вход под пользователем»): у контекста или на верхнем уровне
+  // рядом с `url`. Без `user` входит пользователь публикации.
+  //   contexts: { clerk: { url, user: 'Кладовщик', password: process.env.CLERK_PWD } }
+  // user: 'Кладовщик', password: process.env.CLERK_PWD,
+
   // Значения по умолчанию (переопределяются флагами CLI)
   timeout: 30000,
   globalTimeout: 0,          // потолок на весь прогон (мс); 0 = выключен
@@ -538,6 +543,11 @@ export default {
 При нарушении любого правила движок выводит сообщение с указанием конфликта и завершается с ненулевым кодом до запуска тестов.
 
 Пул контекстов валидируется при загрузке: `maxContexts` — положительное целое или опущено; `contextPolicy` — `'reuse'` либо `'strict'`; каждый элемент `pinnedContexts` должен присутствовать в `contexts`. Нарушение — явная ошибка до запуска.
+
+Поля входа валидируются при загрузке — всё, что иначе было бы молча отброшено и пустило бы прогон
+под пользователем публикации: `user`/`password` на верхнем уровне при заданных `contexts`; `password`
+без `user` (на верхнем уровне или у контекста); пустая строка в `user`. Нарушение — явная ошибка до
+запуска.
 
 Кириллица в ID контекстов работает, но смешанный регистр снижает читаемость кода (`testInfo.contexts.кладовщик.displayName` рядом с `testInfo.contexts.clerk.displayName`). Рекомендуем разделять технический ID и человекочитаемое имя.
 
@@ -619,7 +629,7 @@ await step('Кладовщик проверяет статус', async () => {
 
 | Метод | Назначение |
 |-------|-----------|
-| `createContext(name, url, { isolation, extensionPath })` | Создаёт BrowserContext и переходит по URL. |
+| `createContext(name, url, { isolation, extensionPath, user, password })` | Создаёт BrowserContext и переходит по URL; с `user` — входит под этим пользователем. |
 | `setActiveContext(name)` | Переключает активный слот; при активной записи дописывает последние кадры старой страницы и переподключает screencast. |
 | `closeContext(name)` | Выход из 1С + закрытие (`page` для `tab`, `BrowserContext` для `window`), удаляет из реестра. Бросает исключение, если `name === active`. |
 | `listContexts()` / `hasContext(name)` / `getActiveContext()` | Только для чтения. |
@@ -637,6 +647,28 @@ await step('Кладовщик проверяет статус', async () => {
 | `'window'` | `chromium.launch()` + `newContext()` per context | N окон | полная изоляция | может не загружаться |
 
 Смешивать режимы в одном прогоне нельзя — `createContext` бросает явную ошибку. То есть `config.isolation` фактически становится режимом всего прогона, если хотя бы один контекст явно не переопределил его на тот же режим.
+
+### Вход под пользователем
+
+Без `user` контекст открывает URL как есть — входит пользователь публикации (`Usr=` в vrd), а на
+публикации без пользователя движок падает на диалоге входа (детектор `#authWindow`). С `user`
+(`createContext`, `connect`, `--user=` у `start`/`run`, поле контекста в конфиге) движок шлёт форму
+`POST <url>/e1cib/start` с полями `Usr`, `Pwd`, `AuthFailHandling=error` и дальше ждёт клиента как
+обычно. Пользователь из запроса перекрывает `Usr=` публикации. Параметры запуска из query URL
+(`C=`, `L=`, …) переносятся в адрес формы — платформа передаёт их клиенту через перенаправление.
+
+| Ответ `e1cib/start` | Значение | Сообщение движка |
+|---|---|---|
+| 301 | вход выполнен, переход в клиент | — |
+| 402 | неверное имя или пароль | `1C rejected the credentials of user "…"` |
+| 412 | нет права на вид клиента (тело — HTML с JSON в `<div id="exc">` за Apache, XML с `<descr>` у автономного сервера) | `User "…" may not run the web client` |
+| 403; 400 с `reason: 9` | нет свободной лицензии | `…no free licence (HTTP …)` |
+
+При отказе сеанс не создаётся; слот снимается тем же путём, что и при стартовом блокере. Данные
+входа хранятся только в памяти слота и повторяются при переоткрытии; пароль не попадает в
+`testInfo.contexts`, ответ `start`, файл сессии и сообщения. Хуки `afterOpenContext` /
+`beforeCloseContext` получают запись конфига как есть. Офлайн-проверка отказов —
+`tests/web-test/_login/check.mjs`.
 
 ### Закрытие неактивных контекстов
 
@@ -676,7 +708,7 @@ await step('Кладовщик проверяет статус', async () => {
 | `json` с `--report=-`, `junit` | **Не инкрементальны** — поток/файл пишется один раз в конце; при срабатывании `--global-timeout` пишутся из аварийного обработчика с тем, что успело завершиться |
 
 Поле `state` в JSON-отчёте: `complete` — прогон дошёл до конца, `partial` — промежуточная запись,
-`aborted` — прогон свёрнут по `--global-timeout`. Зависший тест попадает в отчёт как обычное падение
+`aborted` — прогон свёрнут по `--global-timeout`, `empty` — выполнять было нечего (exit 5). Зависший тест попадает в отчёт как обычное падение
 с вердиктом (см. §«Таймауты»).
 
 ### JSON (нативный, по умолчанию)

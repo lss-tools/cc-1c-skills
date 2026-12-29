@@ -90,6 +90,7 @@
 | `items` | да* | Вложенные наборы (DataSetUnion) |
 | `fields` | нет | Массив полей |
 | `autoFillFields` | нет | `false` — отключить автозаполнение (по умолчанию не выводится = true) |
+| `useQueryGroupIfPossible` | нет | `false` — не дописывать в запрос `СГРУППИРОВАТЬ ПО` по группировкам настроек: запрос читает детальные строки, итоги считает компоновка (по умолчанию не выводится = true) |
 
 ### Ссылка на внешний файл запроса (@file)
 
@@ -152,7 +153,7 @@
 }
 ```
 
-`availableValues` — список допустимых значений поля с (опциональной multilang) подписью. Типы значений автоопределяются (`bool`/`decimal`/`dateTime`/`string`); можно указать `valueType` явно. Аналогичное поле существует на `parameters` — см. раздел 6.
+`availableValues` — список допустимых значений поля с (опциональной multilang) подписью. Типы значений автоопределяются (`bool`/`decimal`/`dateTime`/`string`, ссылка `Справочник.X.Y` и др. → `dcscor:DesignTimeValue`); `"value": null` — пустое значение (`xsi:nil`). Тип можно указать явно `valueType` — строкой (`"xs:string"` для строки вида ссылки или даты) или `{uri, name}` (тип с локальным xmlns). Аналогичное поле существует на `calculatedFields` (раздел 7) и `parameters` (раздел 6).
 
 ### Парсинг shorthand
 
@@ -226,10 +227,12 @@ Shorthand-формат может быть встроен прямо в shorthan
 
 | Категория | Ключи |
 |-----------|-------|
-| `@`-флаги (boolean) | `@dimension`, `@account`, `@balance`, `@period`, `@required`, `@autoOrder`, `@ignoreNullValues` |
-| Строковые KV | `balanceGroupName`, `balanceType` (`OpeningBalance`/`ClosingBalance`), `parentDimension`, `accountTypeExpression`, `expression`, `orderType` (`Asc`/`Desc`), `periodNumber`, `periodType` |
+| `@`-флаги (boolean) | `@dimension`, `@account`, `@balance`, `@period`, `@required`, `@ignoreNullValues` |
+| Строковые KV | `balanceGroupName`, `balanceType` (`OpeningBalance`/`ClosingBalance`), `parentDimension`, `accountTypeExpression`, `periodNumber`, `periodType` |
 
-Whitelist'а нет — любой `<dcscom:KEY>` принимается; перечисленные — типичные. `@period` — sugar для `periodNumber=1` + `periodType=Main` (можно переопределить явно).
+`autoOrder`, `expression`, `orderType` — поля `orderExpression` (раздел 7); в `DataSetFieldRole` таких детей нет.
+
+Whitelist'а нет — любой `<dcscom:KEY>` принимается; перечисленные — типичные. `@period` — sugar для `periodNumber=1` + `periodType=Main` (можно переопределить явно). Дети `<role>` эмитятся в порядке XSD `DataSetFieldRole` (`periodNumber, periodType, dimension, parentDimension, account, accountTypeExpression, balance, balanceGroupName, balanceType, accountingBalanceType, accountField, ignoreNullValues, required, dimensionAttribute, isMain`) независимо от порядка ввода.
 
 **XML-выход**: `<dcscom:KEY>true</dcscom:KEY>` для флагов; `<dcscom:KEY>VALUE</dcscom:KEY>` для KV.
 
@@ -412,8 +415,8 @@ XML-маппинг — по `<group>` на каждый элемент:
 | `useRestriction` | `true` — скрыть от пользователя |
 | `use` | `"Always"`, `"Auto"` |
 | `denyIncompleteValues` | `true` — запретить произвольные значения (только из availableValues) |
-| `availableValues` | Массив `[{value, presentation}]` — допустимые значения с представлениями. Типы (bool/int/decimal) сохраняются нативно в JSON |
-| `inputParameters` | Параметры ввода (например `ФорматРедактирования`) — массив `[{parameter, value, valueType?, choiceParameters?, choiceParameterLinks?}]`. `valueType: {uri, name}` сохраняет кастомный xsi:type с локальным xmlns (например `d6p1:FoldersAndItemsUse`). В `choiceParameters[i].values` элементы — bool/int/double/string; compile эмитит соответствующий xsi:type (`xs:boolean` / `xs:decimal` / `dcscor:DesignTimeValue`) |
+| `availableValues` | Массив `[{value, presentation, valueType?}]` — допустимые значения с представлениями. Типы (bool/int/decimal) сохраняются нативно в JSON; `null` — пустое значение (`xsi:nil`), пустая строка — пустое значение типа параметра; `valueType` — как у поля набора (раздел 4), дата по виду не угадывается |
+| `inputParameters` | Параметры ввода (например `ФорматРедактирования`) — массив `[{parameter, value, valueType?, choiceParameters?, choiceParameterLinks?, typeLink?}]`. `typeLink: {field, linkItem}` — связь по типу (`dcscor:TypeLink`, параметр `СвязьПоТипу`), оба поля необязательны. `valueType: {uri, name}` сохраняет кастомный xsi:type с локальным xmlns (например `d6p1:FoldersAndItemsUse`). В `choiceParameters[i].values` элементы — bool/int/double/string; compile эмитит соответствующий xsi:type (`xs:boolean` / `xs:decimal` / `dcscor:DesignTimeValue`) |
 | `nilValue` | `true` — эмитить `<value xsi:nil="true"/>` для параметров с явным типом (decimal/string/dateTime), где XML-сериализатор обычно ставит типизированный default. Bit-perfect round-trip |
 
 ### availableValues
@@ -472,9 +475,12 @@ XML-маппинг — по `<group>` на каждый элемент:
   "title": "Итого",
   "type": "decimal(15,2)",
   "restrict": ["noGroup"],
-  "appearance": { "Формат": "ЧДЦ=2" }
+  "appearance": { "Формат": "ЧДЦ=2" },
+  "availableValues": [{ "value": 1, "presentation": "Да" }, { "value": null, "presentation": "Нет" }]
 }
 ```
+
+`availableValues` — как у поля набора данных (раздел 4).
 
 Ключ `field` — алиас для `dataPath` (используется если `dataPath` не указан).
 
@@ -531,7 +537,7 @@ decompile эмитит длинные имена (`sourceDataSet` и т.д.); co
 }]
 ```
 
-`additionalProperties` — словарь служебных свойств варианта (`<dcsset:additionalProperties>` в XML), значения сохраняются как `xs:string`. Платформа использует его для типа «имя варианта», URL временного хранилища и т.п. — для bit-perfect round-trip сохраняется как есть, обычно модели заполнять не нужно.
+`additionalProperties` — словарь служебных свойств варианта (`<dcsset:additionalProperties>` в XML), значения сохраняются как `xs:string`. Платформа использует его для типа «имя варианта», URL временного хранилища и т.п. — для bit-perfect round-trip сохраняется как есть, обычно модели заполнять не нужно. Ключ — `xs:NMTOKEN`: буквы, цифры, `.`, `-`, `_`, `:`. Ключ с пробелом, кавычкой, `&` или `<` платформа при загрузке молча выбрасывает, поэтому `skd-compile` отвергает его с ошибкой. Значение — скаляр (строка, число, булево или `null`); массив или объект `skd-compile` отвергает.
 
 ### selection
 
@@ -624,6 +630,8 @@ decompile эмитит длинные имена (`sourceDataSet` и т.д.); co
 - Скаляр (`"X"`, `5`, `true`, `"2024-01-01T00:00:00"`) — single `<right>` (стандартный случай). Тип определяется автоматически: bool / число / дата / строка.
 - Массив `[a, b, c]` — несколько `<right>` подряд (для `in`/`notIn` с конкретными значениями).
 - Пустой массив `[]` — `<right xsi:type="v8:ValueListType">` placeholder (типичный паттерн для `in` с пользовательскими настройками — значения заполнит пользователь через UI).
+- Объект `{variant, ...}` — `v8:StandardPeriod` / `v8:StandardBeginningDate`, тип по форме, как у [dataParameters](#standardperiod--standardbeginningdate--shape-inference): `{ "variant": "BeginningOfThisMonth" }`, `{ "variant": "Custom", "date": "2024-01-01T00:00:00" }`, `{ "variant": "Custom", "startDate": "…", "endDate": "…" }`.
+- Объект `{uri, name}` в `valueType` — тип из пространства имён, которого нет в корне схемы (`d8p1:AccountType`): xmlns объявляется на самом `<right>`. Так его отдаёт decompile; вручную не нужен.
 
 Операторы:
 
@@ -938,7 +946,7 @@ Platform-pattern: `startDate`/`endDate`/`date` эмитятся ТОЛЬКО д�
 
 Каждая `column`/`row` принимает те же поля что и `group`: `name`, `groupBy`/`groupFields`, `filter`, `order`, `selection`, `outputParameters`, `conditionalAppearance`, `children` (вложенные `StructureItemGroup`), плюс user-settings — `viewMode`, `userSettingID`, `userSettingPresentation`, `itemsViewMode` (регистрация column/row как пункта «Изменить вариант»).
 
-На самой `table` (отдельно от column/row) также допустимы `selection`, `conditionalAppearance`, `outputParameters`, плюс user-settings: `viewMode`, `userSettingID`, `userSettingPresentation`, `itemsViewMode`, `columnsViewMode`, `rowsViewMode`, `use` (`false` = таблица отключена).
+На самой `table` (отдельно от column/row) также допустимы `selection`, `conditionalAppearance`, `outputParameters`, плюс user-settings: `viewMode`, `userSettingID`, `userSettingPresentation`, `columnsViewMode`, `rowsViewMode`, `use` (`false` = таблица отключена). `itemsViewMode` на самой таблице XSD не разрешает (элемент есть только у группы и у column/row) — платформа отвергает загрузку; compile его молча не эмитит.
 - `columnsViewMode` / `rowsViewMode` — режим доступности секции колонок / строк в пользовательских настройках (значения: `Normal` / `QuickAccess` / `Inaccessible`).
 
 > **Внутренний паттерн**: `<dcsset:item xsi:type="dcsset:StructureItemGroup">` внутри `<dcsset:row>`/`<dcsset:column>`/`<dcsset:points>`/`<dcsset:series>` платформа всегда сериализует в **короткой форме** `<dcsset:item>` без `xsi:type`. Compile эмитит этот вариант автоматически для `children` table axis.
@@ -956,7 +964,7 @@ Platform-pattern: `startDate`/`endDate`/`date` эмитятся ТОЛЬКО д�
 
 `points` и `series` принимают те же поля что table column/row (включая `name` и user-settings).
 
-На самой chart-item: `viewMode`, `userSettingID`, `userSettingPresentation`, `itemsViewMode`, `pointsViewMode`, `seriesViewMode`, `use: false` (диаграмма отключена). `pointsViewMode`/`seriesViewMode` — аналоги `columnsViewMode`/`rowsViewMode` у таблицы.
+На самой chart-item: `viewMode`, `userSettingID`, `userSettingPresentation`, `pointsViewMode`, `seriesViewMode`, `use: false` (диаграмма отключена). `pointsViewMode`/`seriesViewMode` — аналоги `columnsViewMode`/`rowsViewMode` у таблицы. `itemsViewMode` на самой диаграмме XSD не разрешает — compile его молча не эмитит.
 
 **Multi-series / multi-points** — `points` и `series` могут быть массивом объектов, тогда генерируется несколько `<dcsset:point>` или `<dcsset:series>` подряд (каждый со своими `groupBy`, `filter`, user-settings). Используется например для разделения данных диаграммы на несколько серий по разным фильтрам:
 

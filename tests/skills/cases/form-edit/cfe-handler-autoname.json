@@ -1,0 +1,34 @@
+{
+  "name": "Расширение: имя обработчика по списку событий — префикс расширения + имя по конвенции + вид вызова",
+  "setup": "fixture:move-cfe",
+  "params": {
+    "formPath": "Documents/ЗаказТест/Forms/ФормаДокумента/Ext/Form.xml"
+  },
+  "input": {
+    "events": [
+      "OnCreateAtServer"
+    ],
+    "elements": [
+      {
+        "set": "Контрагент",
+        "events": [
+          "OnChange",
+          {
+            "event": "StartChoice",
+            "callType": "After"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "fileContains": {
+      "file": "Documents/ЗаказТест/Forms/ФормаДокумента/Ext/Form.xml",
+      "text": [
+        "<Event name=\"OnCreateAtServer\" callType=\"Before\">Перенос_ПриСозданииНаСервереПеред</Event>",
+        "<Event name=\"OnChange\" callType=\"Before\">Перенос_КонтрагентПриИзмененииПеред</Event>",
+        "<Event name=\"StartChoice\" callType=\"After\">Перенос_КонтрагентНачалоВыбораПосле</Event>"
+      ]
+    }
+  }
+}

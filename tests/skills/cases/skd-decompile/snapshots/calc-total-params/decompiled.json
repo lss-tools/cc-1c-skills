@@ -1,13 +1,21 @@
 {
-  "dataSets": [{ "name": "Тест", "query": "ВЫБРАТЬ * ИЗ Справочник.Номенклатура", "fields": ["Цена: decimal(15,2)", "Закупка: decimal(15,2)"] }],
-  "calculatedFields": ["Маржа = Цена - Закупка", "Наценка [Наценка, %]: decimal(10,2) = Маржа / Закупка * 100", "Служебное: string = \"\" #noField #noFilter #noGroup #noOrder"],
+  "dataSets": [
+    {
+      "name": "Тест",
+      "query": "ВЫБРАТЬ * ИЗ Справочник.Номенклатура",
+      "fields": ["Цена: decimal(15,2)", "Закупка: decimal(15,2)", { "field": "Код", "type": "string(20)", "availableValues": [{ "value": "Справочник.Коды.Основной", "presentation": "Основной" }, { "value": "Справочник.Коды.Основной", "valueType": "xs:string" }, { "value": "2024-01-01T00:00:00", "valueType": "xs:string" }, { "value": "2024-01-01T00:00:00" }, { "value": null }, { "value": 2.5 }] }]
+    }
+  ],
+  "calculatedFields": ["Маржа = Цена - Закупка", "Наценка [Наценка, %]: decimal(10,2) = Маржа / Закупка * 100", "Служебное: string = \"\" #noField #noFilter #noGroup #noOrder", { "name": "Признак", "type": "decimal(1)", "expression": "1", "availableValues": [{ "value": 1, "presentation": "Да" }, { "value": null }] }],
   "totalFields": ["Цена: Сумма", "Маржа: Сумма(Цена - Закупка)"],
   "parameters": [
     "Период [Отчетный период]: StandardPeriod = LastMonth @autoDates",
     "Организация: CatalogRef.Организации",
     "СписокДокументов: CatalogRef.Документы @valueList",
     "СлужебныйПар: string @hidden",
-    { "name": "ПорядокОкругления", "type": "EnumRef.Округления", "value": "Перечисление.Округления.Окр1", "availableValues": [{ "value": "Перечисление.Округления.Окр1_00", "presentation": "руб. коп" }, { "value": "Перечисление.Округления.Окр1", "presentation": "руб." }] }
+    { "name": "ПорядокОкругления", "type": "EnumRef.Округления", "value": "Перечисление.Округления.Окр1", "availableValues": [{ "value": "Перечисление.Округления.Окр1_00", "presentation": "руб. коп" }, { "value": "Перечисление.Округления.Окр1", "presentation": "руб." }, { "value": null, "presentation": "Не задано" }] },
+    { "name": "Пер", "type": "StandardPeriod", "value": "ThisYear", "availableValues": [{ "value": { "variant": "ThisYear" } }, { "value": { "variant": "Custom", "startDate": "2024-01-01T00:00:00", "endDate": "2024-12-31T23:59:59" } }] },
+    { "name": "Метка", "type": "string(5)", "availableValues": [{ "value": "_", "valueType": "xs:string" }, { "value": "", "valueType": "xs:string" }, { "value": "a" }] }
   ],
-  "settingsVariants": [{ "name": "Основной", "settings": { "selection": ["Цена", "Закупка", "Маржа", "Наценка"], "structure": "details" } }]
+  "settingsVariants": [{ "name": "Основной", "settings": { "selection": ["Цена", "Закупка", "Код", "Маржа", "Наценка", "Признак"], "structure": "details" } }]
 }
