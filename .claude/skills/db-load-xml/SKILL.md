@@ -42,6 +42,12 @@ allowed-tools:
 powershell.exe -NoProfile -File "${CLAUDE_SKILL_DIR}/scripts/db-load-xml.ps1" <параметры>
 ```
 
+На Windows запускай этот `.ps1` через `powershell.exe -NoProfile -File` и из Git Bash.
+Скрипт сам вызывает `1cv8.exe`, ждёт код завершения и читает `/Out`-лог;
+прямой вызов платформы из Git Bash может исказить ключи `/S`, `/N`,
+`/LoadConfigFromFiles` или завершиться до создания лога. При правке `.ps1` с
+кириллицей сохраняй UTF-8 с BOM для PowerShell 5.1.
+
 ### Параметры скрипта
 
 | Параметр | Обязательный | Описание |

@@ -39,6 +39,11 @@ allowed-tools:
 powershell.exe -NoProfile -File "${CLAUDE_SKILL_DIR}/scripts/db-run.ps1" <параметры>
 ```
 
+На Windows запускай этот `.ps1` через `powershell.exe -NoProfile -File` и из Git Bash.
+Скрипт передаёт аргументы платформе через `Start-Process`; прямой вызов `1cv8.exe`
+из Git Bash может исказить ключи `/S`, `/N` и другие. Если меняешь `.ps1` с
+кириллицей, сохраняй его в UTF-8 с BOM: PowerShell 5.1 иначе читает файл как ANSI.
+
 ### Параметры скрипта
 
 | Параметр | Обязательный | Описание |
