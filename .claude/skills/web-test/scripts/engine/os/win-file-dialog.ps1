@@ -1,4 +1,4 @@
-# web-test os/win-file-dialog v1.0 — Fill the native Windows file/folder dialog opened by the 1C file system extension.
+﻿# web-test os/win-file-dialog v1.0 — Fill the native Windows file/folder dialog opened by the 1C file system extension.
 # Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 #
 # Waits for a visible #32770 window of a 1CFileExtension* process, puts -Path into its "File name"
